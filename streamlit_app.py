@@ -40,6 +40,17 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
 from tavily import TavilyClient
 
+LLM_MODELS = {
+    "OpenAI": [
+        "openai:gpt-5.4",
+        "openai:gpt-5.5",
+        "openai:gpt-4.1",
+    ],
+    "GROQ": [
+        "groq:qwen/qwen3-32b",
+    ],
+}
+
 # ---------------------------------------------------------------------------
 # Custom tool (notebook 1: Tavily internet search)
 # ---------------------------------------------------------------------------
@@ -278,83 +289,54 @@ if "history" not in st.session_state:
 with st.sidebar:
     st.header("⚙️ Agent configuration")
 
+    llm_provider = st.selectbox(
+        "LLM",
+        list(LLM_MODELS.keys()),
+        index=0,
+        help="Choose the LLM provider. API keys must be stored in the .env file.",
+    )
+
     model = st.selectbox(
         "Model",
-        [
-            "openai:gpt-5.4",
-            "openai:gpt-5.5",
-            "openai:gpt-4.1",
-            "groq:qwen/qwen3-32b",
-        ],
+        LLM_MODELS[llm_provider],
         index=0,
-        help="Notebook 1: customizing the deep agent's model "
-             "(init_chat_model-style provider:model strings).",
+        help="Select the model to use for the chosen provider.",
     )
 
-    backend = st.radio(
-        "Backend (where files/memory live)",
-        [
-            "StateBackend (in-state, per thread)",
-            "FilesystemBackend (real disk)",
-            "StoreBackend (cross-thread store)",
-        ],
-        help="Notebook 3: StateBackend = ephemeral per-thread; "
-             "FilesystemBackend = real files under deepagentsdemo/; "
-             "StoreBackend = survives across threads via a LangGraph store.",
-    )
-
-    st.subheader("Features")
+    st.subheader("Use cases")
     use_agents_md = st.checkbox(
-        "Load AGENTS.md context (memory=)", value=True,
-        help="Notebook 2: durable 'who you are' context from projects/AGENTS.md",
+        "AI context (AGENTS.md)", value=True,
+        help="Load durable project context from projects/AGENTS.md.",
     )
     use_skills = st.checkbox(
         "Skills (/skills/)", value=True,
-        help="Notebook 2: langgraph, python, aws, report-writer skills",
+        help="Enable built-in skill files for LangGraph, Python, AWS, and report writing.",
     )
     use_subagents = st.checkbox(
         "Subagents", value=True,
-        help="Notebook 4: research-agent + structured-output researcher",
+        help="Enable research and structured output subagents.",
     )
     if use_subagents:
         st.markdown(SUBAGENT_DOC)
 
-    system_prompt = st.text_area(
-        "System prompt", DEFAULT_SYSTEM_PROMPT, height=160,
-        help="Notebook 1 & 2: custom system prompt layered on the built-in "
-             "Claude-Code-style deep agent prompt.",
-    )
-
     st.divider()
-    st.caption(f"🧵 Thread: `{st.session_state.thread_id[:8]}…`")
-    col1, col2 = st.columns(2)
-    if col1.button("🆕 New thread", use_container_width=True,
-                   help="Same agent + store, fresh conversation. With "
-                        "StoreBackend, files written earlier are still there!"):
-        st.session_state.thread_id = str(uuid.uuid4())
-        st.session_state.history = []
-        st.rerun()
-    if col2.button("🗑️ Reset all", use_container_width=True,
-                   help="Wipe checkpointer, store, and chat."):
-        for k in ("checkpointer", "store", "store_seeded", "thread_id", "history"):
-            st.session_state.pop(k, None)
-        st.rerun()
+    st.caption("Store API keys in the .env file at the project root.")
 
     # missing-key warnings
-    if model.startswith("groq") and not os.getenv("GROQ_API_KEY"):
+    if llm_provider == "GROQ" and not os.getenv("GROQ_API_KEY"):
         st.error("GROQ_API_KEY missing from .env")
-    if model.startswith("openai") and not os.getenv("OPENAI_API_KEY"):
+    if llm_provider == "OpenAI" and not os.getenv("OPENAI_API_KEY"):
         st.error("OPENAI_API_KEY missing from .env")
     if not os.getenv("TAVILY_API_KEY"):
         st.warning("TAVILY_API_KEY missing — web search will fail")
 
 cfg = {
     "model": model,
-    "backend": backend,
+    "backend": "StateBackend (in-state, per thread)",
     "use_agents_md": use_agents_md,
     "use_skills": use_skills,
     "use_subagents": use_subagents,
-    "system_prompt": system_prompt,
+    "system_prompt": DEFAULT_SYSTEM_PROMPT,
 }
 
 # Rebuild the agent only when the configuration changes
